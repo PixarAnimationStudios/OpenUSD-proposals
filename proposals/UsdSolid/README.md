@@ -18,19 +18,16 @@ It is designed to complement existing USD geometry types, bringing exact-geometr
   - [Topology and "use"](#topology-and-use)
   - [Brep](#brep)
   - [USD implementation](#usd-implementation)
-    - [UsdSolidBrepArray](#usdsolidbreparray)
+    - [UsdSolidBrep](#usdsolidbrep)
     - [Instancing of Brep models](#instancing-of-brep-models)
     - [Brep geometry in USD](#brep-geometry-in-usd)
     - [Geometry type extensions](#geometry-type-extensions)
     - [Modeling Breps on a UsdStage](#modeling-breps-on-a-usdstage)
     - [Trimming curves](#trimming-curves)
-  - [Flexible design possibilities](#flexible-design-possibilities)
-    - [One Brep per BrepArray](#one-brep-per-breparray)
-    - [One Assembly per BrepArray](#one-assembly-per-breparray)
-    - [One Model per BrepArray](#one-model-per-breparray)
+  - [Adding _SolidBrep_ to a Stage](#adding-solidbrep-to-a-stage)
   - [Other implementations considered](#other-implementations-considered)
     - [One UsdPrim per geometry object](#one-usdprim-per-geometry-object)
-    - [One UsdPrim per Brep](#one-usdprim-per-brep)
+    - [Multiple Breps per prim](#multiple-breps-per-prim)
     - [Breps as an Applied API](#breps-as-an-applied-api)
     - [Breps as a black box](#breps-as-a-black-box)
   - [Assemblies](#assemblies)
@@ -44,7 +41,6 @@ It is designed to complement existing USD geometry types, bringing exact-geometr
   - [Cube](#cube)
   - [Non-manifold cubes](#non-manifold-cubes)
   - [Cube with internal void](#cube-with-internal-void)
-  - [BrepArray with multiple Breps, individual colors](#breparray-with-multiple-breps-individual-colors)
   - [Brep with materials applied to faces](#brep-with-materials-applied-to-faces)
 - [References](#references)
 
@@ -66,7 +62,7 @@ In support of the model, this proposal also introduces additional curve, surface
 
 For definitions of BRep, Curve, Edge, Edgeuse, Face, Faceuse, Geometry, Loop, Manifold, Region, Shell, Solid, Surface, Topology, Trim Curve, Vertex, and Wire, see [Appendix A: BRep Glossary](../cad_geometry/README.md#appendix-a-brep-glossary) in the companion problem statement. The following additional terms are specific to this proposal's schema:
 
-**BrepArray** -- A `UsdSolidBrepArray` prim that holds one or more Breps in a packed, flat representation. Each Brep's topology, geometry, and metadata are concatenated into shared arrays and delineated by per-Brep counts and offsets. See [USD implementation](#usd-implementation).
+**SolidBrep** -- A `UsdSolidBrep` prim that represents exactly one Brep. Its topology and geometry are stored in arrays local to that prim. A Brep may contain multiple solid or void regions; these are topological regions of one body, not independently placed assembly parts. See [USD implementation](#usd-implementation).
 
 **Wire edge** -- A `wireEdge` is a topologically standalone edge that is not part of any face loop. Wire edges carry the same curve geometry as loop-bounding edges but exist independently as one-dimensional features within a shell. They are represented in the schema by `wireEdge:*` arrays.
 
@@ -80,7 +76,7 @@ In geometric modeling, where mathematical approximations of shape are common, ga
 
 Several Brep models were considered as options for the base of the _UsdSolid_ schema. The Radial Edge Data Model was chosen because, in addition to standard manifold modeling, it offers a robust representation of non-manifold modeling. Weiler's model was the first complete non-manifold Brep to explicitly represent topological adjacencies (Lee, 1999). The topology models in PRC, STEP, Parasolid, and others map into the proposed Radial Edge Data Model. Concepts from both PRC and STEP are used in this proposal, including all of the Brep geometry types in PRC and the volumes concept from STEP. As in PRC and STEP, this design supports wire-frame models.
 
-The proposed model is composed of three parts: shapes, topology objects, and special connectivity objects called "uses." Because limiting _UsdPrim_ count is good practice in general and essential in large-scale scenes, the _UsdSolid_ design utilizes a _UsdSolidBrepAPI_ multiple-apply schema that can be applied to a _UsdSolidBrepArray_ IsA schema. Each instance of the _UsdSolidBrepAPI_ contains all the shape, topology, and connectivity data of a single Brep, plus metadata such as material bindings and a local transform.
+The proposed model is composed of three parts: shapes, topology objects, and special connectivity objects called "uses." A concrete _UsdSolidBrep_ IsA schema holds the topology of exactly one Brep. Optional geometry API schemas add its points, curves, and surfaces. Packing the entities within each Brep into arrays limits prim count while keeping each body addressable by a prim path, with standard transforms, material bindings, and composition. 
 
 ### Shape
 
@@ -99,9 +95,9 @@ Third, the parameterization of the sphere, cone, cylinder, plane and volume are 
 In order to trim them properly for solid modeling the analytics will need parameterizations and double precision.
 Last, the CAD community uses a larger set of analytic surfaces than currently supported in USD.
 
-In this proposal, each geometry type is defined by a set of attributes that reside within the _UsdSolidBrepAPI_ schema. The geometry is packed within like types, as in the _UsdGeomNurbsCurves_ class. Where necessary, the geometry will have double-precision attributes — for example, NURBS curves have double-precision control vertices, weights, and knots. Analytic geometry data will include both the analytic definition and the parameterization — for example, a sphere will have a radius and also a frame of reference that defines the parameterized surface origin, orientation, beginning, and end. The PRC parameterizations are recommended for analytic geometries. Trimming curves are also part of the _UsdSolidBrepAPI_ schema, packed as the 3D curves are.
+In this proposal, each geometry type is defined by a set of attributes supplied by optional geometry API schemas on the _UsdSolidBrep_ prim. The geometry is packed within like types, as in the _UsdGeomNurbsCurves_ class. Where necessary, the geometry will have double-precision attributes — for example, NURBS curves have double-precision control vertices, weights, and knots. Analytic geometry data will include both the analytic definition and the parameterization — for example, a sphere will have a radius and also a frame of reference that defines the parameterized surface origin, orientation, beginning, and end. The PRC parameterizations are recommended for analytic geometries. Trimming curves are supplied by a geometry API schema on the same prim, packed as the 3D curves are.
 
-For a complete set of geometry, the target is to meet the PRC standard (ISO 14739-1:2014). Achieving this will require an extensive list of attributes for the _UsdSolidBrepAPI_. The following curves and surfaces are needed to match the PRC specification. _Volume_, _CurveInVolume_, and _SurfInVolume_ types are also included for anticipated future uses. New geometry will be added to the _UsdSolidBrepAPI_ schema.
+For a complete set of geometry, the target is to meet the PRC standard (ISO 14739-1:2014). Achieving this will require additional geometry API schemas for _UsdSolidBrep_. The following curves and surfaces are needed to match the PRC specification. _Volume_, _CurveInVolume_, and _SurfInVolume_ types are also included for anticipated future uses. New geometry types will be added through optional geometry API schemas.
 
 
 | Curves | Surfaces | Volumes |
@@ -208,14 +204,13 @@ The following diagram shows the Brep object model.
 
 ### USD implementation
 
-To make the USD implementation as lightweight as possible, yet fully featured, we propose using a single concrete IsA schema as an array of Breps and single apply APIs to add geometry to the array.
-The _UsdSolidBrepArray_ is a flattened format that describes all the necessary connectivity to build the Brep directed graph, with topology and "use" objects; and standardizes the application of select metadata.
-Each geometry type, e.g. _NURBS_ curves or surfaces, are singly apply API schemas.
+We propose a single concrete IsA schema, _UsdSolidBrep_, where each instance contains one Brep.
+The _UsdSolidBrep_ is a flattened format that describes all the necessary connectivity to build the Brep directed graph, with topology and "use" objects.
+Each geometry type has a unique applied API schema defined.
 Since each type of geometry is optional (a given Brep may have only _NURBS_ and no analytics), this will minimize the number of default valued attributes.
 
 In solid modeling a Brep is not a monolithic object; each object within the Brep has its own instance and may have unique properties.
 For example, material properties may be assigned to Faces, ID tags for any or all objects, etc.
-A minimal set of metadata for the components within a Brep are included in the schema.
 
 Any Brep model must be modified to optimize its performance in OpenUSD.
 The set of modifications necessary are
@@ -223,28 +218,33 @@ The set of modifications necessary are
     1. The schema must represent all topology with arrays of indices
     1. Entities smaller than a Brep (Face, Edge, etc.) don't exist as `Prims`
 1. Geometries are applied schemas
-1. Design that allows compacted Breps (multiple Breps in one `Prim`)
 
 This set of modifications could be applied to other Brep models.
 The Radial Edge Data Model was chosen because of its neutral position in the CAD industry and its natural representation of general bodies as well as the usual manifold bodies, wire frames, etc.
 
-#### UsdSolidBrepArray
+Each body's prim path provides a target for USD relationships and connections.
+Part identifiers and future PMI or STEP-NC API schemas can apply directly to that prim without a special batched metadata format.
+Picking, transforms, visibility, material bindings, and overrides operate on the body through ordinary USD mechanisms.
 
-The _UsdSolidBrepArray_ derives from _UsdGeomGprim_ with attributes to define the Brep topology, "uses", and count of each per Brep.
-_UsdSolidBrepArray_ derives from _UsdGeomGprim_ so that it can have the properties _Extent_ and _Visibility_, and have _XformOps_ applied.
-It follows the rules of all geometric primitives, such as no nested _Gprims_.
+#### UsdSolidBrep
 
-The flat format of Brep connectivity is a concise representation of the Brep that creates only a small perturbation of the USD format, a single schema to represent an entire Brep model.
-With this model, creating one or more Breps in USD requires one _BrepArray_ to define the connectivity and metadata, with curves and surfaces applied.
-In some usecases we expect that a collections of Breps will have one Brep per _BrepArray_.
+_UsdSolidBrep_ derives from _UsdGeomGprim_, inheriting `extent`, `visibility`, and transform operations.
+It follows the rules of geometric primitives, including the restriction against nested gprims.
+The topology indices are local to the owning Brep prim.
+The prim attribute counts partition the arrays within that body: regions into shells, shells into faceuses, faces into loops, and loops into edgeuses.
 
 #### Instancing of Brep models
 
-In this proposal, whole _UsdSolidBrepArray_ can be referenced to create multiple instances of a set of Breps.
+A Brep prim or an enclosing part asset can be referenced or payloaded repeatedly.
+Use native scenegraph instancing for repeated assets whose instance roots need independent transforms, identifiers, PMI, or relationships.
+Place occurrence-specific data on those roots; edits to descendants inside an instance require a suitable variant or de-instancing.
+For populations managed by instance indices, _UsdGeomPointInstancer_ can share Brep prototypes when individual prim paths are not required.
+Its float `positions` must not force a loss of required CAD placement precision: use local instancer frames where adequate, or native instances with double-precision transforms.
+Whether PointInstancer needs double-precision positions is a separate USD-wide question to evaluate with real datasets.
 
 #### Brep geometry in USD
 
-There are 4 types of geometry stored along with the _UsdSolidBrepArray_.
+There are 4 types of geometry stored along with the _UsdSolidBrep_.
 The simplest is the vertex location, which is stored as a point3d.
 An edge needs a curve and a face needs a surface to have shape, so curves and surfaces are applied APIs, where owning Edges and Faces indicate which geometry gives them shape.
 UVTrimCurves are the fourth geometry object, also an applied API.
@@ -271,41 +271,20 @@ The edgeuse defines the connection between a given edge and face; the edgeuse st
 Trim curves are optional in this Brep model because the edge curve defines the model truth, but trim curves are useful for, e.g., speeding up tessellation algorithms.
 
 
-### Flexible design possibilities
+### Adding _SolidBrep_ to a Stage
 
-The _UsdSolidBrepArray_ is deliberately an _array_ of Breps rather than a single Brep, but this does not imply it is an assembly or a scenegraph hierarchy. A _UsdSolidBrepArray_ is a flexible list of Brep parts; the semantics of CAD assembly relationships (mates, joints, kinematic constraints) are intentionally out of scope for this proposal (see [Assemblies](#assemblies)).
+The Brep-as-a-prim design enables _SolidBrep_ prims to be used analogously to _GeomMesh_ prims.
 
-The array form supports a range of authoring paradigms. For most users, a 1:1 mapping between _UsdPrim_ and Brep is the natural choice and leverages OpenUSD's referencing, instancing, and layering directly. When prim-count reduction or uniform material treatment matters, packing a set of rigidly connected Breps into a single _UsdSolidBrepArray_ is also valid. These are not competing designs; they are endpoints on a spectrum the schema permits.
+Part and assembly hierarchies can be built with ordinary USD prims, keeping each independently identified or movable Brep as its own _SolidBrep_.
+An asset can use an enclosing _UsdGeomXform_ when it contains multiple Breps or needs an occurrence root for metadata.
+Identifiers and PMI can then be associated with the appropriate Brep, part, or occurrence.
 
-Sparse overrides over Brep variants are a promising avenue for future work: an override layer could represent the delta between a source Brep and a variant without reserializing the full topology. This is not pursued in the current proposal but is preserved as a design possibility (see Open Questions).
+The standard USD features for references, payloads, native instancing, and, where appropriate, _UsdGeomPointInstancer_ can be used to control loading and share repeated geometry.
 
-The UsdSolidBrepArray enables many possible design paradigms.
-We enumerate some of the choices here.
+Sparse overrides can describe variants of a body's arrays where supported.
+All such edits must preserve all corresponding topology and geometry invariants.
 
-#### One Brep per BrepArray
-
-The first design we present draws an equivalency between a Brep and a _UsdPrim_.
-Standard _USD_ hierarchies can be built to represent a CAD model.
-
-This design is well suited to building a _USD_ representation of a CAD model similar to how it would be structured in the native design software.
-A _USD_ model in this style of a large assembly containing a vast number of constraints would be challenging to simulate.
-A single model can have multiple assembly representations depending on the designers use case.
-An animator creating marketing material will rig a model differently than an engineer writing manufacturing documentation.
-When constraints are applied throughout this model, the hierarchy is not as useful.
-
-#### One Assembly per BrepArray
-
-Next, one might consider a design where each _UsdSolidBrepArray_ contains a set of Breps forming a rigidly connected CAD assembly.
-Consider a car model represented in this way, where an entire door is packed into one _UsdSolidBrepArray_.
-Adding constraints to the door hinge enables simulation or modeling of the door opening and closing.
-
-This simplified model reduces the number of constraints that need to be simulated.
-
-#### One Model per BrepArray
-
-Last, a user could pack an entire model into a single _UsdSolidBrepArray_ _UsdPrim_.
-This design is well suited to content delivery due to its highly packed nature.
-The single _UsdPrim_ design minimizes the cost of stage traversal.
+The semantics of CAD assembly relationships (mates, joints, kinematic constraints) are intentionally out of scope for this proposal (see [Assemblies](#assemblies)).
 
 ### Other implementations considered
 
@@ -324,21 +303,25 @@ Practice found that this was an untenable design.
 A surface model of a car was used to test the design.
 Surfaces with geometric proximity and like materials were stitched into Breps, then imported to _USD_.
 A typical model would have 500 Breps, each with 100 geometry _UsdPrim_.
-Representing each model with 50,000 _UsdPrim_ is not practical, so a new design that packed geometry into the Brep was created.
+This experiment motivated packing the curves and surfaces within each Brep, reducing that example from 50,000 geometry prims to about 500 Brep prims.
+Five hundred prims per model is a reasonable starting point.
 
-#### One UsdPrim per Brep
+#### Multiple Breps per prim
 
-The second design eliminated the surface and curve prims.
-Instead, all of the geometry information was moved into the _Usd_ Brep schema, packing geometry based on type.
-This design improved performance and shrunk file size by 1/3.
+An earlier draft proposed a _UsdSolidBrepArray_ with multiple bodies concatenated into shared topology and geometry arrays.
+The one-prim-per-Brep design retains the packed geometry of the prior single-body experiment, which reduced file size by about one third relative to per-geometry prims.
 
-The proposed design is capable of everything the one-_UsdPrim_-per-Brep design is, but adds the capability of packing multiple Breps into a single _UsdPrim_.
+Batching bodies complicates per-part identifiers, PMI, picking, transforms, primvars, texture mapping, and subset indices.
+Relationships and connections cannot directly target an array element as a prim, and duplicate bodies lose automatic geometry sharing unless a separate mechanism is invented.
+Requiring a batch to contain only one body whenever a relationship is needed is a fragile contract.
+This proposal therefore starts with a singular Brep schema.
+A batched Brep prim can be considered in the future if the need arises.
 
 #### Breps as an Applied API
 
-In this design the _BrepArray_ was a strongly typed container derived from _Gprim_.
+In this earlier design the _BrepArray_ was a strongly typed container derived from _Gprim_.
 Each Brep was added to the _BrepArray_ through an application of a multiple apply API.
-This design had an advantage over the proposed design in instancing of individual Breps.
+This design attempted to share individual Breps within a container before adopting standard prim-level references and instancing.
 Utilizing _Connections_, a single Brep in this _BrepArray_ could be referenced in another _BrepArray_.
 
 What this design lacked was coherence with USD's style.
@@ -405,6 +388,10 @@ Here we record the rules and requirements of a valid Usd Brep model.
 These rules will be included in the schema prior to publishing.
 
 1. Brep
+    1. Each Brep prim represents exactly one body; all topology indices are local to it.
+    1. `brep:intersectTol3d` is a positive finite scalar.
+    1. `brep:extent` has exactly two ordered, finite double-precision corners and encloses the finite body geometry.
+    1. The inherited `extent` has exactly two ordered, finite float32 corners and contains `brep:extent` componentwise.
     1. All self-intersections are marked with appropriate topology, including:
         1. Any face-face intersections have an edge and/or vertex
         1. Any edge-edge intersections have a vertex
@@ -453,7 +440,7 @@ Several risks warrant attention as this schema moves toward adoption:
 
 - **Validation complexity.** Full geometric validation — for example self-intersection detection, tangency checks, and tolerance enforcement across a Brep — requires a geometry kernel and is outside the scope of OpenUSD. The core representation can be validated topologically (see [Validation](#validation)), but geometric validity will depend on third-party libraries. Producers authoring invalid Breps risk silent downstream failures.
 - **Geometry kernel dependencies for rendering.** Tessellation of Breps for rendering requires a geometry engine. OpenUSD itself does not ship one. A successful deployment depends on an ecosystem path where kernels (open source or commercial) consume UsdSolid data, which introduces a supply-chain consideration for adopters.
-- **Performance at scale.** Large industrial assemblies may contain thousands of Breps and tens of thousands of faces. The packed _UsdSolidBrepArray_ design is motivated in part by prim-count concerns, but composition, layering, and instancing performance at scale remain to be characterized with real datasets.
+- **Performance at scale.** Packing topology within a body avoids per-face and per-edge prims. Composition, layering, and instancing performance for very large populations of body prims still need representative benchmarks, including scenes with little prototype reuse. A future batching proposal should demonstrate a gap that existing USD mechanisms cannot adequately address.
 - **Ecosystem readiness.** DCCs, viewers, and engines will need to add Brep support before the schema delivers end-user value. The schema's early success will depend on coordinated adoption rather than any single implementation.
 - **Data quality dependence on exporters.** Because Brep authoring happens outside OpenUSD, the quality of UsdSolid data will track the quality of the exporter. Consumers should expect variance until exporters mature, and the WG should consider publishing reference datasets and a conformance suite.
 
@@ -467,7 +454,8 @@ The following design and deployment questions remain open. They are recorded her
 - **Brep↔Mesh correlation.** Relating a Brep to its tessellated derivatives is deferred (see the companion [problem statement](../cad_geometry/README.md)). One candidate approach raised by Steve Ghee: because gprims are generally derived from Breps in an N:1 relationship, a gprim could back-reference its source Brep(s) by identifier or path via an applied API schema. At runtime, these cross-references would let a Brep discover which gprims represent it (avoiding redundant tessellation) and let a picked gprim trace back to its source. Supporting an array of references would handle the case where a single gprim is derived from multiple Breps. This mechanism is best designed as a follow-up once the core schema is deployed and real-world datasets are available.
 - **Constraint systems for assembly simulation.** Mates, joints, and kinematic constraints are foundational to industrial simulation and digital-twin workflows. Whether constraints belong in UsdSolid, in a separate schema, or in an OpenUSD-wide constraint proposal is unresolved.
 - **Migration from STEP, PRC, and Parasolid.** Detailed mappings from widely used Brep interchange formats into UsdSolid are needed. The radial edge data model is general enough to accommodate them, but practical exporters will surface decisions about tolerance propagation, PMI (product manufacturing information) carriage, and metadata preservation.
-- **Sparse overrides for Brep variants.** As noted in [Flexible design possibilities](#flexible-design-possibilities), sparse overrides that represent the delta between a source Brep and a variant are an appealing avenue but not pursued here.
+- **Primvars, subsets, and physics integration.** One prim per body removes the inter-body indexing problem, but interpolation domains, texture-coordinate mapping, supported subset element types and validation, and physics integration still need detailed contracts. The face-material example illustrates the intended mapping; it does not imply that existing GeomSubset validation already supports this new gprim.
+- **Sparse overrides for Brep variants.** As noted in [Adding _SolidBrep_ to a Stage](#adding-solidbrep-to-a-stage), body-local array edits must maintain matching indices and topology invariants.
 
 ## Schema
 
@@ -480,9 +468,9 @@ The full schema definition lives alongside this document as a standalone file: [
 
 ## Examples
 
-The following examples demonstrate the _UsdSolidBrepArray_ schema at increasing levels of complexity. Each builds on the last, so the commentary highlights what changes rather than restating the full schema.
+The following examples demonstrate the _UsdSolidBrep_ schema at increasing levels of complexity. Each builds on the last, so the commentary highlights what changes rather than restating the full schema.
 
-> **Reading tip:** every top-level attribute on a _BrepArray_ corresponds directly to the schema in the [Schema](#schema) section. The array sizes and index relationships follow the rules in the `doc` strings there; the commentary below highlights what each example is meant to demonstrate rather than restating the schema.
+> **Reading tip:** Brep attributes correspond to the concrete Brep schema, its geometry APIs, or inherited USD schemas in the [Schema](#schema) section. The array sizes and index relationships follow the rules in the `doc` strings there; the commentary below highlights what each example is meant to demonstrate rather than restating the schema.
 
 ### Cube
 
@@ -499,7 +487,7 @@ A minimal manifold Brep: a unit cube with 8 vertices, 12 edges, 6 faces, 6 loops
 
 def Xform "World"
 {
-    def BrepArray "Cube" (
+    def Brep "Cube" (
         prepend apiSchemas = ["BrepPointAPI:vertexPoint", "BrepCurve3dNurbAPI:edge3dNurb", "BrepSurfaceNurbAPI"]
     )
     {
@@ -509,8 +497,7 @@ def Xform "World"
         uniform uint[] brep:edge3dNurb:curve3d:nurb:vertexCount = [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2]
         uniform double[] brep:edge3dNurb:curve3d:nurb:weights = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
         uniform double3[] brep:extent = [(0, 0, 0), (1, 1, 1)]
-        uniform double[] brep:intersectTol3d = [0.00002]
-        uniform uint[] brep:regionCount = [2]
+        uniform double brep:intersectTol3d = 0.00002
         uniform point3d[] brep:surface:nurb:controlVertices = [(0, 0, 0), (1, 0, 0), (0, 1, 0), (1, 1, 0), (0, 0, 1), (0, 1, 1), (1, 0, 1), (1, 1, 1), (0, 0, 0), (0, 1, 0), (0, 0, 1), (0, 1, 1), (1, 0, 0), (1, 0, 1), (1, 1, 0), (1, 1, 1), (0, 0, 0), (0, 0, 1), (1, 0, 0), (1, 0, 1), (0, 1, 0), (1, 1, 0), (0, 1, 1), (1, 1, 1)]
         uniform double[] brep:surface:nurb:uKnots = [0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1]
         uniform uint[] brep:surface:nurb:uOrder = [2, 2, 2, 2, 2, 2]
@@ -573,7 +560,7 @@ In the wireframe model image below, the non-manifold edges are shown in blue. An
 
 def Xform "World"
 {
-    def BrepArray "nonManifoldCubes" (
+    def Brep "nonManifoldCubes" (
         prepend apiSchemas = ["BrepPointAPI:vertexPoint", "BrepCurve3dNurbAPI:edge3dNurb", "BrepSurfaceNurbAPI"]
     )
     {
@@ -583,8 +570,7 @@ def Xform "World"
         uniform uint[] brep:edge3dNurb:curve3d:nurb:vertexCount = [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2]
         uniform double[] brep:edge3dNurb:curve3d:nurb:weights = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
         uniform double3[] brep:extent = [(0, 0, 0), (2, 1, 1)]
-        uniform double[] brep:intersectTol3d = [0.00002]
-        uniform uint[] brep:regionCount = [3]
+        uniform double brep:intersectTol3d = 0.00002
         uniform point3d[] brep:surface:nurb:controlVertices = [(0, 0, 0), (1, 0, 0), (0, 1, 0), (1, 1, 0), (0, 0, 1), (0, 1, 1), (1, 0, 1), (1, 1, 1), (0, 0, 0), (0, 1, 0), (0, 0, 1), (0, 1, 1), (1, 0, 0), (1, 0, 1), (1, 1, 0), (1, 1, 1), (0, 0, 0), (0, 0, 1), (1, 0, 0), (1, 0, 1), (0, 1, 0), (1, 1, 0), (0, 1, 1), (1, 1, 1), (1, 0, 1), (1, 1, 1), (2, 0, 1), (2, 1, 1), (1, 1, 0), (2, 1, 0), (1, 1, 1), (2, 1, 1), (1, 0, 0), (2, 0, 0), (1, 1, 0), (2, 1, 0), (2, 0, 0), (2, 0, 1), (2, 1, 0), (2, 1, 1), (1, 0, 0), (1, 0, 1), (2, 0, 0), (2, 0, 1)]
         uniform double[] brep:surface:nurb:uKnots = [0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1]
         uniform uint[] brep:surface:nurb:uOrder = [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2]
@@ -644,7 +630,7 @@ The Brep has three regions: the infinite void outside, the solid cube, and the i
 
 def Xform "World"
 {
-    def BrepArray "cubeWithVoid" (
+    def Brep "cubeWithVoid" (
         prepend apiSchemas = ["BrepPointAPI:vertexPoint", "BrepCurve3dNurbAPI:edge3dNurb", "BrepSurfaceNurbAPI"]
     )
     {
@@ -654,8 +640,7 @@ def Xform "World"
         uniform uint[] brep:edge3dNurb:curve3d:nurb:vertexCount = [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 5]
         uniform double[] brep:edge3dNurb:curve3d:nurb:weights = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0.7071067811865476, 1, 0.7071067811865476, 1]
         uniform double3[] brep:extent = [(0, 0, 0), (1, 1, 1)]
-        uniform double[] brep:intersectTol3d = [0.00002]
-        uniform uint[] brep:regionCount = [3]
+        uniform double brep:intersectTol3d = 0.00002
         uniform point3d[] brep:surface:nurb:controlVertices = [(0, 0, 0), (1, 0, 0), (0, 1, 0), (1, 1, 0), (0, 0, 1), (0, 1, 1), (1, 0, 1), (1, 1, 1), (0, 0, 0), (0, 1, 0), (0, 0, 1), (0, 1, 1), (1, 0, 0), (1, 0, 1), (1, 1, 0), (1, 1, 1), (0, 0, 0), (0, 0, 1), (1, 0, 0), (1, 0, 1), (0, 1, 0), (1, 1, 0), (0, 1, 1), (1, 1, 1), (0.5, 0.5, 0.3), (0.7, 0.5, 0.3), (0.7, 0.5, 0.5), (0.7, 0.5, 0.7), (0.5, 0.5, 0.7), (0.5, 0.5, 0.3), (0.7, 0.7, 0.3), (0.7, 0.7, 0.5), (0.7, 0.7, 0.7), (0.5, 0.5, 0.7), (0.5, 0.5, 0.3), (0.5, 0.7, 0.3), (0.5, 0.7, 0.5), (0.5, 0.7, 0.7), (0.5, 0.5, 0.7), (0.5, 0.5, 0.3), (0.3, 0.7, 0.3), (0.3, 0.7, 0.5), (0.3, 0.7, 0.7), (0.5, 0.5, 0.7), (0.5, 0.5, 0.3), (0.3, 0.5, 0.3), (0.3, 0.5, 0.5), (0.3, 0.5, 0.7), (0.5, 0.5, 0.7), (0.5, 0.5, 0.3), (0.3, 0.3, 0.3), (0.3, 0.3, 0.5), (0.3, 0.3, 0.7), (0.5, 0.5, 0.7), (0.5, 0.5, 0.3), (0.5, 0.3, 0.3), (0.5, 0.3, 0.5), (0.5, 0.3, 0.7), (0.5, 0.5, 0.7), (0.5, 0.5, 0.3), (0.7, 0.3, 0.3), (0.7, 0.3, 0.5), (0.7, 0.3, 0.7), (0.5, 0.5, 0.7), (0.5, 0.5, 0.3), (0.7, 0.5, 0.3), (0.7, 0.5, 0.5), (0.7, 0.5, 0.7), (0.5, 0.5, 0.7)]
         uniform double[] brep:surface:nurb:uKnots = [0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 0, 0.25, 0.25, 0.5, 0.5, 0.75, 0.75, 1, 1, 1]
         uniform uint[] brep:surface:nurb:uOrder = [2, 2, 2, 2, 2, 2, 3]
@@ -696,121 +681,10 @@ def Xform "World"
 
 </details>
 
-### BrepArray with multiple Breps, individual colors
-
-What changes vs. the preceding examples: a single _BrepArray_ prim that packs two Breps, with distinct materials bound to each. This example demonstrates the array semantics described in [Flexible design possibilities](#flexible-design-possibilities) — a prim can hold more than one Brep — and the use of _GeomSubset_ to bind materials to individual Breps within that prim.
-
-The two cubes are geometrically independent (they do not share topology, unlike [Non-manifold cubes](#non-manifold-cubes)). All per-Brep arrays (`brep:regionCount`, `brep:*Extent`) are length 2; the topology arrays concatenate the two Breps' objects in order, and the per-Brep counts (`brep:*Count`) describe the split.
-
-![BrepArray](images/BrepArray.png "BrepArray with multiple Breps")
-
-
-**cubeBrepArray.usda**
-
-<details>
-  <summary> Click to expand </summary>
-
-```
-#usda 1.0
-
-def Xform "World"
-{
-    def BrepArray "brepArray" (
-        prepend apiSchemas = ["BrepPointAPI:vertexPoint", "BrepCurve3dNurbAPI:edge3dNurb", "BrepSurfaceNurbAPI"]
-    )
-    {
-       uniform point3d[] brep:edge3dNurb:curve3d:nurb:controlVertices = [(1, 0, 1), (1, 1, 1), (0, 1, 1), (1, 1, 1), (0, 0, 0), (0, 1, 0), (0, 0, 1), (0, 1, 1), (1, 0, 0), (1, 1, 0), (1, 1, 0), (1, 1, 1), (0, 0, 0), (0, 0, 1), (0, 0, 0), (1, 0, 0), (1, 0, 0), (1, 0, 1), (0, 0, 1), (1, 0, 1), (0, 1, 0), (0, 1, 1), (0, 1, 0), (1, 1, 0), (3, 0, 1), (3, 1, 1), (2, 1, 1), (3, 1, 1), (2, 0, 0), (2, 1, 0), (2, 0, 1), (2, 1, 1), (3, 0, 0), (3, 1, 0), (3, 1, 0), (3, 1, 1), (2, 0, 0), (2, 0, 1), (2, 0, 0), (3, 0, 0), (3, 0, 0), (3, 0, 1), (2, 0, 1), (3, 0, 1), (2, 1, 0), (2, 1, 1), (2, 1, 0), (3, 1, 0)]
-        uniform double[] brep:edge3dNurb:curve3d:nurb:knots = [0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1]
-        uniform uint[] brep:edge3dNurb:curve3d:nurb:order = [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2]
-        uniform uint[] brep:edge3dNurb:curve3d:nurb:vertexCount = [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2]
-        uniform double[] brep:edge3dNurb:curve3d:nurb:weights = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
-        uniform double3[] brep:extent = [(0, 0, 0), (1, 1, 1), (2, 0, 0), (3, 1, 1)]
-        uniform double[] brep:intersectTol3d = [0.00002, 0.00002]
-        uniform uint[] brep:regionCount = [2, 2]
-        uniform point3d[] brep:surface:nurb:controlVertices = [(0, 0, 0), (1, 0, 0), (0, 1, 0), (1, 1, 0), (0, 0, 1), (0, 1, 1), (1, 0, 1), (1, 1, 1), (0, 0, 0), (0, 1, 0), (0, 0, 1), (0, 1, 1), (1, 0, 0), (1, 0, 1), (1, 1, 0), (1, 1, 1), (0, 0, 0), (0, 0, 1), (1, 0, 0), (1, 0, 1), (0, 1, 0), (1, 1, 0), (0, 1, 1), (1, 1, 1), (2, 0, 0), (3, 0, 0), (2, 1, 0), (3, 1, 0), (2, 0, 1), (2, 1, 1), (3, 0, 1), (3, 1, 1), (2, 0, 0), (2, 1, 0), (2, 0, 1), (2, 1, 1), (3, 0, 0), (3, 0, 1), (3, 1, 0), (3, 1, 1), (2, 0, 0), (2, 0, 1), (3, 0, 0), (3, 0, 1), (2, 1, 0), (3, 1, 0), (2, 1, 1), (3, 1, 1)]
-        uniform double[] brep:surface:nurb:uKnots = [0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1]
-        uniform uint[] brep:surface:nurb:uOrder = [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2]
-        uniform uint[] brep:surface:nurb:uVertexCount = [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2]
-        uniform double[] brep:surface:nurb:vKnots = [0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1]
-        uniform uint[] brep:surface:nurb:vOrder = [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2]
-        uniform uint[] brep:surface:nurb:vVertexCount = [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2]
-        uniform double[] brep:surface:nurb:weights = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
-        uniform point3d[] brep:vertexPoint:point:position = [(1, 1, 1), (0, 0, 1), (0, 0, 0), (1, 0, 0), (1, 0, 1), (0, 1, 1), (0, 1, 0), (1, 1, 0), (3, 1, 1), (2, 0, 1), (2, 0, 0), (3, 0, 0), (3, 0, 1), (2, 1, 1), (2, 1, 0), (3, 1, 0)]
-        uniform token[] edge:curveType = ["BrepCurve3dNurbAPI", "BrepCurve3dNurbAPI", "BrepCurve3dNurbAPI", "BrepCurve3dNurbAPI", "BrepCurve3dNurbAPI", "BrepCurve3dNurbAPI", "BrepCurve3dNurbAPI", "BrepCurve3dNurbAPI", "BrepCurve3dNurbAPI", "BrepCurve3dNurbAPI", "BrepCurve3dNurbAPI", "BrepCurve3dNurbAPI", "BrepCurve3dNurbAPI", "BrepCurve3dNurbAPI", "BrepCurve3dNurbAPI", "BrepCurve3dNurbAPI", "BrepCurve3dNurbAPI", "BrepCurve3dNurbAPI", "BrepCurve3dNurbAPI", "BrepCurve3dNurbAPI", "BrepCurve3dNurbAPI", "BrepCurve3dNurbAPI", "BrepCurve3dNurbAPI", "BrepCurve3dNurbAPI"]
-        uniform double[] edge:range = [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1]
-        uniform int2[] edge:vertexIndices = [(4, 0), (5, 0), (2, 6), (1, 5), (3, 7), (7, 0), (2, 1), (2, 3), (3, 4), (1, 4), (6, 5), (6, 7), (12, 8), (13, 8), (10, 14), (9, 13), (11, 15), (15, 8), (10, 9), (10, 11), (11, 12), (9, 12), (14, 13), (14, 15)]
-        uniform uint[] edgeuse:edgeIndex = [2, 11, 4, 7, 3, 9, 0, 1, 6, 3, 10, 2, 8, 4, 5, 0, 6, 7, 8, 9, 10, 1, 5, 11, 14, 23, 16, 19, 15, 21, 12, 13, 18, 15, 22, 14, 20, 16, 17, 12, 18, 19, 20, 21, 22, 13, 17, 23]
-        uniform uint[] edgeuse:nextRadialEUIndex = [11, 23, 13, 17, 9, 19, 15, 21, 16, 4, 20, 0, 18, 2, 22, 6, 8, 3, 12, 5, 10, 7, 14, 1, 35, 47, 37, 41, 33, 43, 39, 45, 40, 28, 44, 24, 42, 26, 46, 30, 32, 27, 36, 29, 34, 31, 38, 25]
-        uniform token[] edgeuse:orientationType = ["same", "same", "opposite", "opposite", "opposite", "same", "same", "opposite", "same", "same", "opposite", "opposite", "opposite", "same", "same", "opposite", "opposite", "same", "same", "opposite", "same", "same", "opposite", "opposite", "same", "same", "opposite", "opposite", "opposite", "same", "same", "opposite", "same", "same", "opposite", "opposite", "opposite", "same", "same", "opposite", "opposite", "same", "same", "opposite", "same", "same", "opposite", "opposite"]
-        uniform token[] edgeuse:thisRadialEntryType = ["topEntry", "topEntry", "bottomEntry", "bottomEntry", "topEntry", "bottomEntry", "topEntry", "topEntry", "bottomEntry", "bottomEntry", "topEntry", "bottomEntry", "bottomEntry", "topEntry", "topEntry", "bottomEntry", "topEntry", "topEntry", "topEntry", "topEntry", "bottomEntry", "bottomEntry", "bottomEntry", "bottomEntry", "topEntry", "topEntry", "bottomEntry", "bottomEntry", "topEntry", "bottomEntry", "topEntry", "topEntry", "bottomEntry", "bottomEntry", "topEntry", "bottomEntry", "bottomEntry", "topEntry", "topEntry", "bottomEntry", "topEntry", "topEntry", "topEntry", "topEntry", "bottomEntry", "bottomEntry", "bottomEntry", "bottomEntry"]
-        uniform float3[] extent = [(0, 0, 0), (3, 1, 1)]
-        uniform uint[] face:loopCount = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
-        uniform double2[] face:range = [(0, 0), (1, 1), (0, 0), (1, 1), (0, 0), (1, 1), (0, 0), (1, 1), (0, 0), (1, 1), (0, 0), (1, 1), (0, 0), (1, 1), (0, 0), (1, 1), (0, 0), (1, 1), (0, 0), (1, 1), (0, 0), (1, 1), (0, 0), (1, 1)]
-        uniform token[] face:surfaceType = ["BrepSurfaceNurbAPI", "BrepSurfaceNurbAPI", "BrepSurfaceNurbAPI", "BrepSurfaceNurbAPI", "BrepSurfaceNurbAPI", "BrepSurfaceNurbAPI", "BrepSurfaceNurbAPI", "BrepSurfaceNurbAPI", "BrepSurfaceNurbAPI", "BrepSurfaceNurbAPI", "BrepSurfaceNurbAPI", "BrepSurfaceNurbAPI"]
-        uniform token[] face:trimType = ["general", "general", "general", "general", "general", "general", "general", "general", "general", "general", "general", "general"]
-        uniform uint[] faceuse:faceIndex = [5, 4, 2, 0, 3, 1, 5, 1, 4, 0, 3, 2, 11, 10, 8, 6, 9, 7, 11, 7, 10, 6, 9, 8]
-        uniform token[] faceuse:orientationType = ["same", "same", "same", "same", "same", "same", "opposite", "opposite", "opposite", "opposite", "opposite", "opposite", "same", "same", "same", "same", "same", "same", "opposite", "opposite", "opposite", "opposite", "opposite", "opposite"]
-        uniform uint[] loop:edgeuseCount = [4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4]
-        uniform uint[] loop:vertexIndex = [9999999, 9999999, 9999999, 9999999, 9999999, 9999999, 9999999, 9999999, 9999999, 9999999, 9999999, 9999999]
-        uniform uint[] region:shellCount = [1, 1, 1, 1]
-        uniform token[] region:type = ["voidRegion", "solidRegion", "voidRegion", "solidRegion"]
-        uniform uint[] shell:faceuseCount = [6, 6, 6, 6]
-        uniform token[] shell:pointType = ["none", "none", "none", "none"]
-        uniform uint[] shell:wireEdgeCount = [0, 0, 0, 0]
-        uniform token[] vertex:pointType = ["BrepPointAPI", "BrepPointAPI", "BrepPointAPI", "BrepPointAPI", "BrepPointAPI", "BrepPointAPI", "BrepPointAPI", "BrepPointAPI", "BrepPointAPI", "BrepPointAPI", "BrepPointAPI", "BrepPointAPI", "BrepPointAPI", "BrepPointAPI", "BrepPointAPI", "BrepPointAPI"]
-        uniform token[] wireEdge:curveType = []
-        uniform double[] wireEdge:range = []
-        uniform int2[] wireEdge:vertexIndices = []
-
-        def GeomSubset "subset_0" (
-            prepend apiSchemas = ["MaterialBindingAPI"]
-        )
-        {
-            uniform token elementType = "brep"
-            uniform int[] indices = [0]
-            rel material:binding = </World/Looks/Black>
-        }
-
-        def GeomSubset "subset_1" (
-            prepend apiSchemas = ["MaterialBindingAPI"]
-        )
-        {
-            uniform token elementType = "brep"
-            uniform int[] indices = [1]
-            rel material:binding = </World/Looks/Green>
-        }
-    }
-
-    def "Looks"
-    {
-        def Material "Black"
-        {
-            token outputs:surface.connect = </World/Looks/Black/PBRShader.outputs:surface>
-            def Shader "PBRShader"
-            {
-                uniform token info:id = "UsdPreviewSurface"
-                color3f inputs:diffuseColor = (0, 0, 0)
-                token outputs:surface
-            }
-        }
-        def Material "Green"
-        {
-            token outputs:surface.connect = </World/Looks/Green/PBRShader.outputs:surface>
-            def Shader "PBRShader"
-            {
-                uniform token info:id = "UsdPreviewSurface"
-                color3f inputs:diffuseColor = (0.463, 0.725, 0)
-                token outputs:surface
-            }
-        }
-    }
-     }
-```
-</details>
 
 ### Brep with materials applied to faces
 
-What changes vs. [BrepArray with multiple Breps, individual colors](#breparray-with-multiple-breps-individual-colors): material bindings are assigned _per face_ within a single Brep, rather than per Brep within a _BrepArray_. This demonstrates finer-grained material control: _UsdGeomSubset_ with `elementType = "face"` selects face indices on the Brep and binds a material to each subset.
+In this example, material bindings are assigned _per face_ within one Brep. This demonstrates finer-grained material control: _UsdGeomSubset_ with `elementType = "face"` selects face indices on the Brep and binds a material to each subset.
 
 When tessellated and authored as a _UsdGeomMesh_, _UsdGeomSubset_ is used to assign appropriate material bindings.
 
@@ -827,7 +701,7 @@ When tessellated and authored as a _UsdGeomMesh_, _UsdGeomSubset_ is used to ass
 
 def Xform "World"
 {
-    def BrepArray "CubeMats" (
+    def Brep "CubeMats" (
         prepend apiSchemas = ["BrepPointAPI:vertexPoint", "BrepCurve3dNurbAPI:edge3dNurb", "BrepSurfaceNurbAPI"]
     )
     {
@@ -837,8 +711,7 @@ def Xform "World"
         uniform uint[] brep:edge3dNurb:curve3d:nurb:vertexCount = [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2]
         uniform double[] brep:edge3dNurb:curve3d:nurb:weights = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
         uniform double3[] brep:extent = [(0, 0, 0), (1, 1, 1)]
-        uniform double[] brep:intersectTol3d = [0.00002]
-        uniform uint[] brep:regionCount = [2]
+        uniform double brep:intersectTol3d = 0.00002
         uniform point3d[] brep:surface:nurb:controlVertices = [(0, 0, 0), (1, 0, 0), (0, 1, 0), (1, 1, 0), (0, 0, 1), (0, 1, 1), (1, 0, 1), (1, 1, 1), (0, 0, 0), (0, 1, 0), (0, 0, 1), (0, 1, 1), (1, 0, 0), (1, 0, 1), (1, 1, 0), (1, 1, 1), (0, 0, 0), (0, 0, 1), (1, 0, 0), (1, 0, 1), (0, 1, 0), (1, 1, 0), (0, 1, 1), (1, 1, 1)]
         uniform double[] brep:surface:nurb:uKnots = [0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1]
         uniform uint[] brep:surface:nurb:uOrder = [2, 2, 2, 2, 2, 2]
@@ -864,6 +737,7 @@ def Xform "World"
         uniform token[] faceuse:orientationType = ["same", "same", "same", "same", "same", "same", "opposite", "opposite", "opposite", "opposite", "opposite", "opposite"]
         uniform uint[] loop:edgeuseCount = [4, 4, 4, 4, 4, 4]
         uniform uint[] loop:vertexIndex = [9999999, 9999999, 9999999, 9999999, 9999999, 9999999]
+        uniform token subsetFamily:materialBind:familyType = "partition"
         rel material:binding = None
         uniform uint[] region:shellCount = [1, 1]
         uniform token[] region:type = ["voidRegion", "solidRegion"]
@@ -880,6 +754,7 @@ def Xform "World"
         )
         {
             uniform token elementType = "face"
+            uniform token familyName = "materialBind"
             uniform int[] indices = [0, 1, 2]
             rel material:binding = </World/Looks/Black>
         }
@@ -889,6 +764,7 @@ def Xform "World"
         )
         {
             uniform token elementType = "face"
+            uniform token familyName = "materialBind"
             uniform int[] indices = [3, 4, 5]
             rel material:binding = </World/Looks/Green>
         }
