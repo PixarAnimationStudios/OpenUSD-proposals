@@ -127,6 +127,8 @@ The property whose name is stored in `ramp:valuesPropertyName` holds the metadat
 and acts as the single authoritative identifier for the ramp.
 It carries any user-facing metadata such as `uiHints["displayName"]` or `uiHints["displayGroup"]`.
 All other ramp properties should be hidden and have no user-facing presentation.
+The values property is the anchor property for all ramp properties. As such it will also act as the
+property which must be used for property ordering.
 
 #### Positions property
 An array property storing normalized knot positions.
