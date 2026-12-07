@@ -132,14 +132,14 @@ property which must be used for property ordering.
 
 #### Positions property
 An array property storing normalized knot positions.
-It must be declared `hidden = 1`.
+It must be declared `uiHints["hidden"] = 1`.
 
 #### Interpolations property
 Either an array (one entry per knot, for per-knot interpolation) or a scalar
 (for global interpolation).
 The topology, array vs scalar, determines which mode is in use, no additional
 metadata field is needed.
-It must be declared `hidden = 1`.
+It must be declared `uiHints["hidden"] = 1`.
 The `valueLabels` and `valueLabelsOrder` fields on the interpolations property
 describe the interpolation modes that the ramp UI should offer and map
 human-readable labels to the underlying stored values.
@@ -148,7 +148,7 @@ human-readable labels to the underlying stored values.
 A scalar integer holding the knot count.
 Required only for renderers that need an explicit size property separate from the
 position and value arrays.
-It must be declared `hidden = 1`.
+It must be declared `uiHints["hidden"] = 1`.
 
 ### Ramp Type
 
@@ -181,7 +181,7 @@ these values.
 ### Validation
 
 Because the ramp metadata is always placed on the values property, validation is
-straightforward: for each property on a prim that contains a `uiHints.ramp` dictionary,
+straightforward: for each property on a prim that contains a `uiHints:ramp` dictionary,
 verify that:
 
 1. `ramp:valuesPropertyName` matches the name of the property it is declared on.
@@ -218,7 +218,7 @@ not require additional per-knot weight data.
 
 If future work or community feedback identifies renderers that do support
 tangent-based ramp interpolation, a weights property could be introduced as an
-additional optional sibling, referenced by a new `ramp.weightsPropertyName` field
+additional optional sibling, referenced by a new `ramp:weightsPropertyName` field
 analogously to the existing sibling fields.
 For now, weight encoding is deferred.
 
@@ -252,4 +252,4 @@ This could be handled by `SdrShaderPropertyMetadata` returned by `GetMetadataObj
 2. **Tangent-based interpolation**: Are there renderers or production workflows
    that require Bézier or Hermite interpolation for shading ramps, and if so,
    how are the tangent weights currently encoded?
-   This would determine whether a `ramp.weightsPropertyName` field is needed.
+   This would determine whether a `ramp:weightsPropertyName` field is needed.
