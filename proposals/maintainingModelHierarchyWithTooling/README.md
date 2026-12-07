@@ -8,8 +8,11 @@ proposal: a missing `group` tag on an intermediate scope silently hides the
 models beneath it, and this matters more now that path expressions let model
 hierarchy affect rendering.
 
-We propose a different remedy.  Rather than inferring model hierarchy during
-stage population, we propose keeping its semantics as they are and making
+We propose a different remedy.  Inferring model hierarchy during stage
+population cannot distinguish broken hierarchies from valid ones that end at
+non-model prims, so it would change the behavior of existing assets (see
+[Why Not Change the Population Rule](#why-not-change-the-population-rule)).
+Instead, we propose keeping model-hierarchy semantics as they are and making
 correct hierarchies easy to build and maintain.  The key is to fix the hierarchy
 at the moment an operation would break it, which is how Houdini Solaris already
 does it today.  Concretely:
@@ -37,10 +40,11 @@ alone:
   Validation framework.
 
 This shows that a USD editor can keep model hierarchy correct as the user works,
-without continuously validating the whole stage and without leaving the problem
-to save time.  The fix happens in the operations that build hierarchy: creating
-prims, adding references, and reparenting.  We'd like to make that approach easy
-for every editor and pipeline.
+without continuously validating the whole stage and without deferring the
+problem until the user saves their work.  The fix happens in the operations that
+build hierarchy: creating prims and adding references.  Reparenting fits the
+same pattern, which [section 3](#3-checks-at-operation-time) addresses.  We'd
+like to make that approach easy for every editor and pipeline.
 
 ## Proposal
 
