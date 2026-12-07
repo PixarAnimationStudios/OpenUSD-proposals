@@ -36,8 +36,8 @@ alone:
 - Adding a reference with the "Automatic" kind option inspects the composed kind
   of each prim that received the reference and, if it is a model, authors kinds
   on its ancestors as needed.
-- Houdini 23 will include a model-hierarchy validator, with fixes, built on the
-  USD Validation framework.
+- A future version of Houdini will include a model-hierarchy validator, with
+  fixes, built on the USD Validation framework.
 
 This shows that a USD editor can keep model hierarchy correct as the user works,
 without continuously validating the whole stage and without deferring the
