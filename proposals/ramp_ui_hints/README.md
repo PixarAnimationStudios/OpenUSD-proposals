@@ -40,7 +40,7 @@ determines whether the ramp is a float ramp or a color ramp, and enables robust
 validation, since each unique ramp on a prim is identified by exactly one property.
 
 All other ramp-related properties (positions, interpolations, and optionally size)
-should be declared with `hidden = 1` so that no standalone widget is shown for them.
+should be declared with `uiHints["hidden"] = 1` so that no standalone widget is shown for them.
 All ramp-related properties must be defined on the same prim.
 
 ### Metadata Fields
@@ -51,10 +51,10 @@ The ramp metadata is grouped under a `ramp` sub-dictionary inside `uiHints`:
 
 | Field Name | Value Type | Description |
 |---|---|---|
-| `ramp.valuesPropertyName` | `token` | Name of this property (the values property). Used to identify it as the ramp anchor. |
-| `ramp.positionsPropertyName` | `token` | Name of the sibling property that holds the knot positions. |
-| `ramp.interpolationsPropertyName` | `token` | Name of the sibling property that holds the interpolation modes. |
-| `ramp.sizePropertyName` | `token` (optional) | Name of the sibling property that holds the knot count. Omit if the schema does not require it. |
+| `ramp:valuesPropertyName` | `token` | Name of this property (the values property). Used to identify it as the ramp anchor. |
+| `ramp:positionsPropertyName` | `token` | Name of the sibling property that holds the knot positions. |
+| `ramp:interpolationsPropertyName` | `token` | Name of the sibling property that holds the interpolation modes. |
+| `ramp:sizePropertyName` | `token` (optional) | Name of the sibling property that holds the knot count. Omit if the schema does not require it. |
 
 These fields may be set on both USD Attributes and Shader Properties.
 
@@ -67,25 +67,25 @@ The following example shows a complete ramp encoding.
 
 def Shader "example"
 {
-    float[] my_ramp_positions = [0.0, 0.1, 0.4, 1.0] (
+    float[] inputs:my_ramp_positions = [0.0, 0.1, 0.4, 1.0] (
         uiHints = {
             bool hidden = 1
         }
     )
 
-    color3f[] my_ramp_values = [(0.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), (1.0, 1.0, 1.0)] (
+    color3f[] inputs:my_ramp_values = [(0.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), (1.0, 1.0, 1.0)] (
         uiHints = {
             string displayName = "Color Ramp"
             dictionary ramp = {
-                token valuesPropertyName = "my_ramp_values"
-                token positionsPropertyName = "my_ramp_positions"
-                token interpolationsPropertyName = "my_ramp_interpolations"
-                token sizePropertyName = "my_ramp_size"
+                token valuesPropertyName = "inputs:my_ramp_values"
+                token positionsPropertyName = "inputs:my_ramp_positions"
+                token interpolationsPropertyName = "inputs:my_ramp_interpolations"
+                token sizePropertyName = "inputs:my_ramp_size"
             }
         }
     )
 
-    int[] my_ramp_interpolations = [1, 0, 1, 1] (
+    int[] inputs:my_ramp_interpolations = [1, 0, 1, 1] (
         uiHints = {
             bool hidden = 1
             dictionary valueLabels = {
@@ -97,7 +97,7 @@ def Shader "example"
         }
     )
 
-    int my_ramp_size = 4 (
+    int inputs:my_ramp_size = 4 (
         uiHints = {
             bool hidden = 1
         }
@@ -108,13 +108,13 @@ def Shader "example"
 The same encoding applies to float ramps, only the value type differs:
 
 ```usda
-float[] my_ramp_values = [0.0, 0.5, 0.8, 1.0] (
+float[] inputs:my_ramp_values = [0.0, 0.5, 0.8, 1.0] (
     uiHints = {
         string displayName = "Opacity Ramp"
         dictionary ramp = {
-            token valuesPropertyName = "my_ramp_values"
-            token positionsPropertyName = "my_ramp_positions"
-            token interpolationsPropertyName = "my_ramp_interpolations"
+            token valuesPropertyName = "inputs:my_ramp_values"
+            token positionsPropertyName = "inputs:my_ramp_positions"
+            token interpolationsPropertyName = "inputs:my_ramp_interpolations"
         }
     }
 )
@@ -123,9 +123,9 @@ float[] my_ramp_values = [0.0, 0.5, 0.8, 1.0] (
 ### Property Roles
 
 #### Values property (ramp anchor)
-The property whose name is stored in `ramp.valuesPropertyName` holds the metadata
+The property whose name is stored in `ramp:valuesPropertyName` holds the metadata
 and acts as the single authoritative identifier for the ramp.
-It carries any user-facing metadata such as `displayName` or `displayGroup`.
+It carries any user-facing metadata such as `uiHints["displayName"]` or `uiHints["displayGroup"]`.
 All other ramp properties should be hidden and have no user-facing presentation.
 
 #### Positions property
@@ -168,22 +168,35 @@ renderer-specific extensions.
 
 ## Details and Discussion
 
+### Value Evaluation
+
+USD will not itself evaluate the value on the ramp at any given position. USD will only provide the
+value evaluation of the ramp description as noted in the Property Roles section. The evaluation of
+the value of the ramp at a specific point must be determined by the consumer or presenter of such
+data. This includes whether the consumer/presenter supports per-knot interpolation when evaluating
+these values.
+
 ### Validation
 
 Because the ramp metadata is always placed on the values property, validation is
 straightforward: for each property on a prim that contains a `uiHints.ramp` dictionary,
 verify that:
 
-1. `ramp.valuesPropertyName` matches the name of the property it is declared on.
-2. The property named by `ramp.positionsPropertyName` exists as a sibling.
-3. The property named by `ramp.interpolationsPropertyName` exists as a sibling.
-4. The property named by `ramp.sizePropertyName` exists as a sibling, if present.
-5. All sibling ramp properties are marked `hidden = 1`.
-6. No sibling ramp property also carries a `uiHints.ramp` dictionary (each
-   ramp has exactly one anchor).
+1. `ramp:valuesPropertyName` matches the name of the property it is declared on.
+2. The property named by `ramp:positionsPropertyName` exists as a sibling.
+3. The property named by `ramp:interpolationsPropertyName` exists as a sibling.
+4. The property named by `ramp:sizePropertyName` exists as a sibling, if present.
+5. All sibling ramp properties are marked `uiHints["hidden"] = 1`.
+6. No sibling ramp property named in any of the previous properties also carries a `uiHints:ramp`
+dictionary (each ramp has exactly one anchor). All the ramp metadata must only be on the `values`
+properties. Multiple `values` properties may be present with their own `uiHints:ramp` dictionaries.
 
 This set of invariants is checkable by a USD validator without evaluating any
 scene values.
+
+Per knot interpolation support cannot be validated by USD itself, since the support of such is
+dependant on the presenter/consumer of the ramp data, we may only validate that it is either an
+`int[]` or `int`.
 
 ### Attribute Connections
 
@@ -221,11 +234,12 @@ UIs that understand the new metadata.
 Shader discovery (`Sdr`) will need to reflect similar encoding.
 Specifically, `SdrShaderProperty` should expose the ramp metadata, and the
 `usdgenschemafromsdr` conversion utility should translate it through to generated
-USD schemas. 
+USD schemas. The sdrOslParser and usdShadeParser plug-ins should be updated to
+support the new metadata.
 
 The metatadata itself can be handled in a similar manner as the schema description. The value property would remain the anchor, and provide the metadata description to tie the related properties together.
 
-This could be handled by the existing `GetHints`, where we the TokenMap can still match the documented paths mentioned previously. Similarly it would be expected that `GetWidget` would return `ramp`. The type information similarly being handled by existing `GetTypeAsSdfType()` method.
+This could be handled by `SdrShaderPropertyMetadata` returned by `GetMetadataObject()`. Similarly it would be expected that `GetWidget` would return `ramp`. The type information similarly being handled by existing `GetTypeAsSdfType()` method.
 
 ## Open Questions
 
