@@ -62,7 +62,13 @@ In support of the model, this proposal also introduces additional curve, surface
 
 For definitions of BRep, Curve, Edge, Edgeuse, Face, Faceuse, Geometry, Loop, Manifold, Region, Shell, Solid, Surface, Topology, Trim Curve, Vertex, and Wire, see [Appendix A: BRep Glossary](../cad_geometry/README.md#appendix-a-brep-glossary) in the companion problem statement. The following additional terms are specific to this proposal's schema:
 
-**SolidBrep** -- A `UsdSolidBrep` prim that represents exactly one Brep. Its topology and geometry are stored in arrays local to that prim. A Brep may contain multiple solid or void regions; these are topological regions of one body, not independently placed assembly parts. See [USD implementation](#usd-implementation).
+**UsdSolid** -- The proposed schema domain name.
+
+**PrelimUsdSolid** -- The name of the working version of _UsdSolid_. 
+
+**SolidBrep** -- A _UsdSolidBrep_ prim that represents exactly one Brep. Its topology and geometry are stored in arrays local to that prim. A Brep may contain multiple solid or void regions. See [USD implementation](#usd-implementation).
+
+**PrelimBrep** -- The name of the working version of _SolidBrep_, i.e. the fully qualified prim name is _PrelimUsdSolidPrelimBrep_.
 
 **Wire edge** -- A `wireEdge` is a topologically standalone edge that is not part of any face loop. Wire edges carry the same curve geometry as loop-bounding edges but exist independently as one-dimensional features within a shell. They are represented in the schema by `wireEdge:*` arrays.
 
@@ -270,6 +276,12 @@ Optional trim curves can be included similarly to curve and surface geometry.
 The edgeuse defines the connection between a given edge and face; the edgeuse stores an index for the associated trimming curve applied API.
 Trim curves are optional in this Brep model because the edge curve defines the model truth, but trim curves are useful for, e.g., speeding up tessellation algorithms.
 
+#### Working versions
+
+The initial implementations of this schema domain will carry the title _PrelimUsdSolid_.  
+Similarly, the initial implementations of _UsdSolidBrep_ will carry the title _PrelimUsdSolidPrelimBrep_.
+We are suggesting these working titles due to the higher possibility of edits to the schema than is common for proposed OpenUSD schemas.
+
 
 ### Adding _SolidBrep_ to a Stage
 
@@ -313,7 +325,7 @@ The one-prim-per-Brep design retains the packed geometry of the prior single-bod
 
 Batching bodies complicates per-part identifiers, PMI, picking, transforms, primvars, texture mapping, and subset indices.
 Relationships and connections cannot directly target an array element as a prim, and duplicate bodies lose automatic geometry sharing unless a separate mechanism is invented.
-Requiring a batch to contain only one body whenever a relationship is needed is a fragile contract.
+Requiring a batch to contain only one Brep whenever a relationship is needed is a fragile contract.
 This proposal therefore starts with a singular Brep schema.
 A batched Brep prim can be considered in the future if the need arises.
 
@@ -388,7 +400,7 @@ Here we record the rules and requirements of a valid Usd Brep model.
 These rules will be included in the schema prior to publishing.
 
 1. Brep
-    1. Each Brep prim represents exactly one body; all topology indices are local to it.
+    1. All _SolidBrep_ topology indices are local to it.
     1. `brep:intersectTol3d` is a positive finite scalar.
     1. `brep:extent` has exactly two ordered, finite double-precision corners and encloses the finite body geometry.
     1. The inherited `extent` has exactly two ordered, finite float32 corners and contains `brep:extent` componentwise.
