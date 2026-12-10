@@ -110,8 +110,11 @@ author `kind` on every ancestor of a model".
 - An authored kind overrides the fallback as usual.  Nothing treats a
   `ModelGroup` with a non-group kind as an error.
 - Stage population currently ignores fallback kinds, unlike
-  `UsdObject::GetMetadata()`.  Supporting `ModelGroup` requires population to
-  honor fallback kinds from prim definitions.
+  `UsdObject::GetMetadata()`.  We consider this an inconsistency to fix, and
+  supporting `ModelGroup` requires population to honor fallback kinds from prim
+  definitions.  The Core Specification may want to state this explicitly for
+  model hierarchy, consistent with prim definitions providing fallbacks for
+  prim metadata.
 - During the transition, tools should continue to author `kind` on `ModelGroup`
   prims until all relevant runtimes understand the type.
 - It does not help when a model is moved under an ordinary `Xform`, so it
@@ -149,6 +152,12 @@ It also changes the behavior of existing assets:
 
 Avoiding these differences requires updating existing assets, and it is not
 always clear what to author to preserve their current behavior.
+
+It would also require revising the Core Specification, which states that `kind`
+values other than `group`, `assembly`, and `component`, including the empty
+string, terminate model hierarchy.  The tooling we propose needs no
+specification change; the specification already leaves model-hierarchy
+validation to implementations.
 
 ## Alternatives Considered
 
