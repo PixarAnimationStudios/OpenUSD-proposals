@@ -415,8 +415,10 @@ Brep schema.
   Non-manifold models matter for simulation (e.g., mid-surface
   idealization) but add complexity.
 
-- **Assembly vs. body.** Arrays of Breps in one prim (`BrepArray`)
-  reduce prim count; one-prim-per-Brep simplifies referencing.
+- **Assembly scale.** Start with one prim per Brep and existing USD
+  references, payloads, and instancing. Measure representative assemblies,
+  including those with little repeated geometry, before deciding whether
+  a separate Brep-batching mechanism is needed.
 
 - **Tessellation responsibility.** USD-level plugin vs. application-level
   kernel tessellation. A built-in tessellator provides consistency but
@@ -428,9 +430,10 @@ The Geometry Working Group has already developed a detailed draft Brep
 schema built on the Radial Edge Data Model. It addresses many of the
 considerations above:
 
-- A `UsdSolidBrepAPI` multiple-apply schema packs all topology and geometry
-  for a single Brep into one API instance, applied to a `UsdSolidBrepArray`
-  IsA schema.
+- A concrete `UsdSolidBrep` IsA schema represents one Brep, with topology
+  packed into arrays and optional geometry API schemas on the same prim.
+  Parts retain prim paths for identifiers, PMI, relationships, and picking;
+  existing USD instancing mechanisms can share repeated geometry.
 - Geometry types are derived from the PRC specification (ISO 14739-1:2014),
   providing a standards-based catalog of curves, surfaces, and volumes.
 - Double precision is used for geometric data.
