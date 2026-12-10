@@ -37,7 +37,6 @@ class PrelimBrep  "PrelimBrep" (
               The number of regions in a PrelimBrep is region:type.size().  """
 ) {
     uniform double    brep:intersectTol3d        ( doc = """ Positive finite tolerance: max distance at which two objects intersect and min distance at which two points are distinct. One scalar for this Brep. """ )
-    uniform double3[] brep:extent                ( doc = """ Brep_ii's bounding box corner pts {XYZmin, XYZmax}. size() = 2  """ )
     uniform uint[]    region:shellCount          ( doc = """ Region_ii's number of Shells.  1st shell = outerShell, subsequent shells = innerShells. size() = number of regions. """ )
     uniform token[]   region:type                ( allowedTokens = ["solidRegion", "voidRegion"]
                                                    doc = """ solidRegion = region_ii points are in the Brep. voidRegion = region_ii points are out of the Brep. size() = number of regions. """ )
