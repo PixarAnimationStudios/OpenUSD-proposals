@@ -15,12 +15,9 @@ Copyright &copy; 2026, Alliance for OpenUSD (AOUSD), Geometry Working Group - ve
   - [Hero use case 1: Measurement and clash detection in facility planning](#hero-use-case-1-measurement-and-clash-detection-in-facility-planning)
   - [Hero use case 2: Consumer-controlled data quality](#hero-use-case-2-consumer-controlled-data-quality)
   - [Additional use cases by domain](#additional-use-cases-by-domain)
-  - [Architecture, Engineering, Construction, and Operations (AECO)](#architecture-engineering-construction-and-operations-aeco)
-  - [Manufacturing and Product Engineering (MFG)](#manufacturing-and-product-engineering-mfg)
-  - [Robotics and Simulation](#robotics-and-simulation)
 - [Existing mechanisms in USD](#existing-mechanisms-in-usd)
   - [UsdGeomMesh and subdivision surfaces](#usdgeommesh-and-subdivision-surfaces)
-  - [UsdGeomNurbsCurves and UsdGeomNurbsPatch](#usdgeomcurves-and-usdgeomnurbspatch)
+  - [UsdGeomNurbsCurves and UsdGeomNurbsPatch](#usdgeomnurbscurves-and-usdgeomnurbspatch)
   - [UsdVol and the opaque-data precedent](#usdvol-and-the-opaque-data-precedent)
   - [Analytic primitives](#analytic-primitives)
 - [Design considerations](#design-considerations)
@@ -37,11 +34,12 @@ Copyright &copy; 2026, Alliance for OpenUSD (AOUSD), Geometry Working Group - ve
 
 ## Introduction
 
-USD has no mechanism for representing mathematically exact geometry.
-Meshes approximate. Subdivision surfaces approximate. NURBS patches come
-closest but have only limited trimming support, no topological
-connectivity, and single-precision control vertices. Analytic primitives
-are exact but limited to a handful of canonical shapes.
+USD has no native boundary-representation schema for exact solid geometry.
+Polygonal meshes approximate curved surfaces with facets. Subdivision
+surfaces and NURBS patches define smooth parametric surfaces, but do not
+provide the explicit solid topology needed for CAD. NURBS patches also
+have only limited trimming support and single-precision control vertices.
+Analytic primitives are exact but limited to a handful of canonical shapes.
 
 The dominant interchange representation for exact geometry in industry
 is the **boundary representation (Brep)**: a solid described by its
@@ -75,12 +73,14 @@ content in mind:
   real-time rendering generally.
 
 - **Subdivision surfaces** (also `UsdGeomMesh`, with a subdivision scheme)
-  produce a smooth limit surface at render time. The smoothness hides the
-  faceted control cage, but the limit surface is still defined by that
-  cage-not by the mathematical shape the author intended.
+  define smooth parametric limit surfaces, with creases and corners where
+  authored. Like NURBS patches, they are mathematical surfaces rather than
+  planar approximations, but many canonical CAD shapes cannot easily be
+  represented exactly with subdivision parameterizations. They do not
+  provide Brep solid topology.
 
 - **NURBS curves and patches** (`UsdGeomNurbsCurves`, `UsdGeomNurbsPatch`)
-  are the closest USD comes to parametric geometry. In practice they are
+  represent parametric geometry directly. In practice they are
   under-specified for solid modeling: control vertices are single
   precision (`point3f`), and there is no way to express that two patches
   share an edge or form a closed shell. Trim curves are defined in the
@@ -131,7 +131,7 @@ geometry. USD currently supports only one:
 |---|---|---|
 | **Purpose** | Visualization, rendering, real-time interaction | Design, simulation, measurement, manufacturing |
 | **Representation** | Meshes, subdivision surfaces | Boundary representations (Breps), parametric surfaces, analytic shapes with trimming |
-| **Precision** | Approximate - controlled by tessellation density | Mathematically exact within tolerance |
+| **Precision** | Polygonal approximation depends on tessellation; subdivision limit surfaces are smooth parametric surfaces | Geometry and topology conform to a declared modeling tolerance |
 | **Topology** | Implicit - inferred from mesh connectivity | Explicit - surfaces know their neighbors, edges know their faces |
 | **Derivation** | Derived from exact geometry (or authored directly) | Authoritative source |
 
@@ -302,13 +302,18 @@ but the reasons are instructive.
 
 ### UsdGeomMesh and subdivision surfaces
 
-Meshes and subdivision surfaces approximate curved geometry with planar
-polygons. For industrial use the limitations are fundamental: meshes
-cannot be refined without the source geometry, they carry no solid
-topology (adjacency, orientation, containment), and parametric
-identity—center axes, radii, fillet profiles—dissolves into
-undifferentiated triangles. Mesh-to-Brep reconstruction remains an
-active research area but is not production-ready.
+Polygonal meshes approximate curved surfaces with planar facets; refining a
+mesh alone cannot recover the original CAD geometry.
+Subdivision surfaces instead define smooth parametric limit surfaces, with
+creases and corners where authored, and can be evaluated at different
+resolutions. They are not planar-polygon approximations of curvature.
+Like NURBS patches, however, they cannot easily parameterize many
+canonical CAD shapes exactly.
+
+Both representations carry surface connectivity, but neither carries the
+explicit Brep topology needed to connect trimmed parametric faces into
+shells and solid/void regions, with tolerance-aware edge and vertex
+identity. 
 
 ### UsdGeomNurbsCurves and UsdGeomNurbsPatch
 
@@ -323,9 +328,9 @@ but fall short in practice:
   expressing that trimmed patches form a closed solid.
 - **No topological connectivity.** Individual patches are isolated;
   USD cannot express shared edges, closed shells, or solid regions.
-- **No sub-surface composition.** Faces, edges, and vertices cannot be
-  individually addressed for sparse overrides or `GeomSubset`
-  assignment.
+- **No sub-surface composition.** Topological faces, edges, and vertices 
+  are not defined and cannot be individually addressed for sparse 
+  overrides or `GeomSubset` assignment.
 
 ### UsdVol and the opaque-data precedent
 
@@ -415,8 +420,10 @@ Brep schema.
   Non-manifold models matter for simulation (e.g., mid-surface
   idealization) but add complexity.
 
-- **Assembly vs. body.** Arrays of Breps in one prim (`BrepArray`)
-  reduce prim count; one-prim-per-Brep simplifies referencing.
+- **Assembly scale.** Start with one prim per Brep and existing USD
+  references, payloads, and instancing. Measure representative assemblies,
+  including those with little repeated geometry, before deciding whether
+  a separate Brep-batching mechanism is needed.
 
 - **Tessellation responsibility.** USD-level plugin vs. application-level
   kernel tessellation. A built-in tessellator provides consistency but
@@ -428,9 +435,10 @@ The Geometry Working Group has already developed a detailed draft Brep
 schema built on the Radial Edge Data Model. It addresses many of the
 considerations above:
 
-- A `UsdSolidBrepAPI` multiple-apply schema packs all topology and geometry
-  for a single Brep into one API instance, applied to a `UsdSolidBrepArray`
-  IsA schema.
+- A concrete `UsdSolidBrep` IsA schema represents one Brep, with topology
+  packed into arrays and optional geometry API schemas on the same prim.
+  Parts retain prim paths for identifiers, PMI, relationships, and picking;
+  existing USD instancing mechanisms can share repeated geometry.
 - Geometry types are derived from the PRC specification (ISO 14739-1:2014),
   providing a standards-based catalog of curves, surfaces, and volumes.
 - Double precision is used for geometric data.
